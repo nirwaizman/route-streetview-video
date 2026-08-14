@@ -59,6 +59,21 @@ def format_progress(distance_m: float, total_m: float) -> str:
     return f"{distance_m:,.0f} m / {total_m:,.0f} m  ({pct:.0f}%)"
 
 
+_MONTH_NAMES = [
+    "", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+]
+
+
+def format_capture_date(date_str: str | None) -> str:
+    """Street View metadata dates are "YYYY-MM" -> "Mon YYYY"; falls back to the raw string."""
+    if not date_str:
+        return ""
+    parts = date_str.split("-")
+    if len(parts) == 2 and parts[1].isdigit() and 1 <= int(parts[1]) <= 12:
+        return f"{_MONTH_NAMES[int(parts[1])]} {parts[0]}"
+    return date_str
+
+
 def truncate(text: str, max_len: int = 64) -> str:
     text = text.strip()
     if len(text) <= max_len:
@@ -66,15 +81,17 @@ def truncate(text: str, max_len: int = 64) -> str:
     return text[: max_len - 1].rstrip() + "…"
 
 
-def draw_label(draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, font, pad: int = 6) -> None:
+def draw_label(draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, font, pad: int = 6, anchor_right: bool = False) -> None:
     x, y = xy
     bbox = draw.textbbox((0, 0), text, font=font)
     w, h = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    if anchor_right:
+        x -= w + 2 * pad
     draw.rectangle([x, y, x + w + 2 * pad, y + h + 2 * pad], fill=(0, 0, 0, 140))
     draw.text((x + pad, y + pad - bbox[1]), text, font=font, fill=(255, 255, 255, 255))
 
 
-def overlay_frame(src: Path, dst: Path, progress_text: str, street_text: str) -> None:
+def overlay_frame(src: Path, dst: Path, progress_text: str, street_text: str, capture_text: str) -> None:
     img = Image.open(src).convert("RGBA")
     layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
@@ -82,6 +99,9 @@ def overlay_frame(src: Path, dst: Path, progress_text: str, street_text: str) ->
         draw_label(draw, (10, 10), truncate(street_text), load_font(18))
     if progress_text:
         draw_label(draw, (10, img.size[1] - 40), progress_text, load_font(16))
+    if capture_text:
+        # Plain text, not an emoji/icon glyph — Arial.ttf has no emoji coverage in PIL's renderer.
+        draw_label(draw, (img.size[0] - 10, img.size[1] - 40), f"Captured {capture_text}", load_font(16), anchor_right=True)
     Image.alpha_composite(img, layer).convert("RGB").save(dst, quality=90)
 
 
@@ -242,7 +262,7 @@ def main() -> int:
         total_m = manifest.get("total_distance_m")
         frame_data = {s["frame_file"]: s for s in manifest.get("samples", []) if s.get("frame_file")}
         if not args.no_overlay and frame_data and total_m:
-            print("Burning in distance/street-name overlay...")
+            print("Burning in distance/street-name/capture-date overlay...")
             overlay_dir = tmp_dir / "overlay_frames"
             overlay_dir.mkdir(parents=True, exist_ok=True)
             overlaid_frames = []
@@ -250,7 +270,12 @@ def main() -> int:
                 rec = frame_data.get(f.name)
                 dst = overlay_dir / f.name
                 if rec:
-                    overlay_frame(f, dst, format_progress(rec.get("distance_m", 0.0), total_m), rec.get("street_text", ""))
+                    overlay_frame(
+                        f, dst,
+                        format_progress(rec.get("distance_m", 0.0), total_m),
+                        rec.get("street_text", ""),
+                        format_capture_date(rec.get("capture_date")),
+                    )
                 else:
                     shutil.copyfile(f, dst)
                 overlaid_frames.append(dst)

@@ -111,9 +111,11 @@ see stderr).
 python3 "$SKILL_DIR/scripts/assemble_video.py" --run-dir "<output-dir>"
 ```
 
-By default this burns a distance-progress readout ("650 m / 1,612 m (40%)")
-and the current Directions API step's street name into the bottom-left/
-top-left corners of each frame with Pillow — not ffmpeg's `drawtext` filter,
+By default this burns a distance-progress readout ("650 m / 1,612 m (40%)",
+bottom-left), the current Directions API step's street name (top-left), and
+the Street View image's own capture date ("Captured Feb 2019", bottom-right
+— useful since frames along a route are often captured years apart) into
+each frame with Pillow — not ffmpeg's `drawtext` filter,
 since that needs a freetype-enabled ffmpeg build that isn't guaranteed to be
 installed (this machine's homebrew ffmpeg doesn't have it). Pass
 `--no-overlay` for the plain hyperlapse without captions.

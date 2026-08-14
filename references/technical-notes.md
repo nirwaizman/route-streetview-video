@@ -120,13 +120,21 @@ crossfade extracted frame showing a correct color blend).
 `N == 1` frame is a special case: no filter graph at all, just a single
 looped still encoded directly.
 
-## Distance / street-name overlay (`assemble_video.py`)
+## Distance / street-name / capture-date overlay (`assemble_video.py`)
 
-Each frame gets a distance-progress readout ("650 m / 1,612 m (40%)",
-bottom-left) and the current Directions API step's turn-by-turn text
-(top-left, truncated to 64 chars) burned in **before** ffmpeg ever sees the
-frame, using Pillow's `ImageDraw`/`ImageFont` directly on the JPEG — not
-ffmpeg's `drawtext` filter. `drawtext` requires ffmpeg to be built with
+Each frame gets three labels burned in **before** ffmpeg ever sees it, using
+Pillow's `ImageDraw`/`ImageFont` directly on the JPEG — not ffmpeg's
+`drawtext` filter:
+- bottom-left: distance-progress readout ("650 m / 1,612 m (40%)")
+- top-left: the current Directions API step's turn-by-turn text (truncated
+  to 64 chars)
+- bottom-right: the Street View image's own capture date, from the
+  metadata precheck's `date` field ("Captured Feb 2019") — plain text, not
+  an emoji/icon glyph, since Arial.ttf has no emoji coverage in PIL's
+  renderer and would render a missing-glyph box instead. Useful context
+  since consecutive frames along a route are frequently captured years
+  apart, which is exactly why lighting/season jump around (see Step 7 of
+  SKILL.md). `drawtext` requires ffmpeg to be built with
 libfreetype (and usually libfontconfig); this project's homebrew ffmpeg
 (8.1.2) has neither (`ffmpeg -filters` doesn't list `drawtext` at all), and
 that's not something this skill should silently patch by reinstalling a
