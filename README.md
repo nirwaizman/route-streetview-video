@@ -1,5 +1,7 @@
 # route-streetview-video
 
+![demo](docs/demo.gif)
+
 Generate an MP4 "Street View hyperlapse" video that simulates traveling a
 route between two addresses — on foot, by bike, or by car — stitched
 entirely from Google Street View Static API images, with a forward-facing
@@ -105,4 +107,4 @@ hundreds of frames) normally stays entirely within it.
 
 ## License
 
-No license file yet — all rights reserved by default until one is added.
+[MIT](LICENSE)
