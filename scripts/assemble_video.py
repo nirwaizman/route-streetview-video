@@ -10,6 +10,12 @@ exchange for not re-encoding at the seams.
 
 Free and local: re-run with different --hold-s/--transition-s/--fps to
 change pacing without re-fetching any Street View images.
+
+By default, each frame also gets a distance-progress readout and the current
+Directions API step's turn-by-turn text burned in with Pillow (not ffmpeg's
+drawtext filter, which needs a freetype-enabled ffmpeg build that isn't
+guaranteed to be installed) before ffmpeg ever sees it. Pass --no-overlay to
+skip this and assemble the raw frames as-is.
 """
 
 from __future__ import annotations
@@ -22,12 +28,61 @@ import sys
 import tempfile
 from pathlib import Path
 
+from PIL import Image, ImageDraw, ImageFont
+
 MODE_PACING = {
     "walking": (1.0, 0.35),
     "bicycling": (0.8, 0.30),
     "driving": (0.6, 0.25),
 }
 DEFAULT_PACING = (0.8, 0.30)
+
+FONT_CANDIDATES = [
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/System/Library/Fonts/Helvetica.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
+
+
+def load_font(size: int) -> ImageFont.FreeTypeFont:
+    for path in FONT_CANDIDATES:
+        if Path(path).exists():
+            try:
+                return ImageFont.truetype(path, size)
+            except OSError:
+                continue
+    return ImageFont.load_default()
+
+
+def format_progress(distance_m: float, total_m: float) -> str:
+    pct = (distance_m / total_m * 100) if total_m > 0 else 0.0
+    return f"{distance_m:,.0f} m / {total_m:,.0f} m  ({pct:.0f}%)"
+
+
+def truncate(text: str, max_len: int = 64) -> str:
+    text = text.strip()
+    if len(text) <= max_len:
+        return text
+    return text[: max_len - 1].rstrip() + "…"
+
+
+def draw_label(draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, font, pad: int = 6) -> None:
+    x, y = xy
+    bbox = draw.textbbox((0, 0), text, font=font)
+    w, h = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    draw.rectangle([x, y, x + w + 2 * pad, y + h + 2 * pad], fill=(0, 0, 0, 140))
+    draw.text((x + pad, y + pad - bbox[1]), text, font=font, fill=(255, 255, 255, 255))
+
+
+def overlay_frame(src: Path, dst: Path, progress_text: str, street_text: str) -> None:
+    img = Image.open(src).convert("RGBA")
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    if street_text:
+        draw_label(draw, (10, 10), truncate(street_text), load_font(18))
+    if progress_text:
+        draw_label(draw, (10, img.size[1] - 40), progress_text, load_font(16))
+    Image.alpha_composite(img, layer).convert("RGB").save(dst, quality=90)
 
 
 def find_ffmpeg() -> str:
@@ -136,6 +191,7 @@ def main() -> int:
     parser.add_argument("--preset", default="medium")
     parser.add_argument("--keep-temp", action="store_true")
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--no-overlay", action="store_true", help="skip the distance/street-name burn-in")
     args = parser.parse_args()
 
     if not args.run_dir and not args.frames_dir:
@@ -173,8 +229,6 @@ def main() -> int:
         f"(hold={hold_s}s transition={transition_s}s fps={args.fps} size={size[0]}x{size[1]})"
     )
 
-    batches = [frames[i : i + args.batch_size] for i in range(0, len(frames), args.batch_size)]
-
     if args.keep_temp:
         tmp_dir = output_path.parent / "tmp_batches"
         tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -185,6 +239,24 @@ def main() -> int:
         _cleanup = _tmp_ctx
 
     try:
+        total_m = manifest.get("total_distance_m")
+        frame_data = {s["frame_file"]: s for s in manifest.get("samples", []) if s.get("frame_file")}
+        if not args.no_overlay and frame_data and total_m:
+            print("Burning in distance/street-name overlay...")
+            overlay_dir = tmp_dir / "overlay_frames"
+            overlay_dir.mkdir(parents=True, exist_ok=True)
+            overlaid_frames = []
+            for f in frames:
+                rec = frame_data.get(f.name)
+                dst = overlay_dir / f.name
+                if rec:
+                    overlay_frame(f, dst, format_progress(rec.get("distance_m", 0.0), total_m), rec.get("street_text", ""))
+                else:
+                    shutil.copyfile(f, dst)
+                overlaid_frames.append(dst)
+            frames = overlaid_frames
+
+        batches = [frames[i : i + args.batch_size] for i in range(0, len(frames), args.batch_size)]
         batch_outputs: list[Path] = []
         for i, batch in enumerate(batches):
             batch_out = tmp_dir / f"batch_{i:04d}.mp4"

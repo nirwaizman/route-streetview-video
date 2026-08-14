@@ -120,10 +120,57 @@ crossfade extracted frame showing a correct color blend).
 `N == 1` frame is a special case: no filter graph at all, just a single
 looped still encoded directly.
 
+## Distance / street-name overlay (`assemble_video.py`)
+
+Each frame gets a distance-progress readout ("650 m / 1,612 m (40%)",
+bottom-left) and the current Directions API step's turn-by-turn text
+(top-left, truncated to 64 chars) burned in **before** ffmpeg ever sees the
+frame, using Pillow's `ImageDraw`/`ImageFont` directly on the JPEG — not
+ffmpeg's `drawtext` filter. `drawtext` requires ffmpeg to be built with
+libfreetype (and usually libfontconfig); this project's homebrew ffmpeg
+(8.1.2) has neither (`ffmpeg -filters` doesn't list `drawtext` at all), and
+that's not something this skill should silently patch by reinstalling a
+shared system binary. Doing the burn-in with Pillow — already a hard
+dependency — sidesteps the ffmpeg-build question entirely and is more
+predictable to test. A semi-transparent black box (`fill=(0,0,0,140)`)
+behind white text keeps both legible over arbitrary photo backgrounds.
+Overlaid copies are written to `tmp_dir/overlay_frames/` (inside the same
+temp dir used for batch rendering, so they share its cleanup) and only
+those copies feed the existing xfade/batching pipeline — the original
+downloaded frames in `frames/` are never modified. `--no-overlay` skips
+this pass entirely.
+
+Font lookup tries a short hardcoded list of common system paths (Arial.ttf
+first, DejaVu as a Linux fallback) and falls back to Pillow's built-in
+bitmap font if none exist — this keeps the feature working out of the box
+without a font-discovery dependency, at the cost of not being configurable
+via a CLI flag (not exposed since one working default was judged enough for
+v1; revisit if a user needs a specific font/language).
+
+The per-frame street text comes from `fetch_frames.py`'s
+`clean_instruction()`, which strips HTML tags from each Directions API
+step's `html_instructions` — replacing tags with a space (not empty string)
+before collapsing whitespace, since Google sometimes embeds an unspaced
+sub-instruction `<div>` (e.g. "...Ahad Ha'Am St**Restricted usage road**")
+that would otherwise run two sentences together with no separator. Mapping
+a resampled sample back to "which step is this" required extending
+`geo_utils.dense_points_from_legs()` to also return a parallel
+`step_index_per_point` list, and adding `resample_with_segments()` (sharing
+its core loop with the original `resample_at_interval()` via a private
+`_resample_core()`) so each sample also carries the dense-point segment
+index it was interpolated from — `dense_step_idx[seg]` then gives the
+owning step, and `step_texts[that_index]` gives its cleaned instruction.
+Per-sample distance also switched from the old `i * actual_interval`
+approximation to `cumulative_distances_m(samples)` — exact for the
+resampled path itself, which matters now that it's user-visible instead of
+just a rough progress log line.
+
 ## Known limitations (v1, by design)
 
-- No captions, route-map inset, or Remotion-based richer compositing — the
-  user chose the minimal crossfade-only version for v1.
+- No route-map inset, background music, or Remotion-based richer
+  compositing — the user chose distance-progress + street-name captions
+  only, skipping the other v2 enhancement ideas offered (map inset, TTS
+  narration, background music) as "not now".
 - No waypoints support yet (`geo_utils.dense_points_from_legs` already
   iterates all `legs[]`, so multi-leg support is ready if `--waypoints` is
   added to `fetch_frames.py` later).

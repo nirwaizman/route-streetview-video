@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -29,10 +30,28 @@ from io import BytesIO
 from geo_utils import (
     Point,
     bearing_deg,
+    cumulative_distances_m,
     dense_points_from_legs,
     headings_for_samples,
-    resample_at_interval,
+    resample_with_segments,
 )
+
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_HTML_ENTITIES = {
+    "&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&#39;": "'", "&quot;": '"',
+}
+
+
+def clean_instruction(html: str) -> str:
+    """Strip HTML tags/entities from a Directions API step's html_instructions."""
+    text = _HTML_TAG_RE.sub(" ", html or "")
+    for entity, repl in _HTML_ENTITIES.items():
+        text = text.replace(entity, repl)
+    return " ".join(text.split())
+
+
+def build_step_texts(legs: list[dict]) -> list[str]:
+    return [clean_instruction(step.get("html_instructions", "")) for leg in legs for step in leg["steps"]]
 
 GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
 DIRECTIONS_URL = "https://maps.googleapis.com/maps/api/directions/json"
@@ -165,8 +184,11 @@ def download_streetview_image(
     return content
 
 
-def build_samples(route: dict, interval_m: float, max_frames: int) -> tuple[list[Point], list[float], float, float]:
-    dense = dense_points_from_legs(route["legs"])
+def build_samples(
+    route: dict, interval_m: float, max_frames: int
+) -> tuple[list[Point], list[float], float, float, list[float], list[str]]:
+    dense, dense_step_idx = dense_points_from_legs(route["legs"])
+    step_texts = build_step_texts(route["legs"])
     total_m = route["legs"][-1].get("distance", {}).get("value")
     if total_m is None:
         # sum across legs if multi-leg (not expected without waypoints, but safe)
@@ -181,9 +203,11 @@ def build_samples(route: dict, interval_m: float, max_frames: int) -> tuple[list
             f"to respect --max-frames {max_frames}"
         )
 
-    samples = resample_at_interval(dense, actual_interval)
+    samples, seg_indices = resample_with_segments(dense, actual_interval)
     headings = headings_for_samples(samples)
-    return samples, headings, actual_interval, float(total_m)
+    sample_dists = cumulative_distances_m(samples)
+    sample_texts = [step_texts[dense_step_idx[seg]] for seg in seg_indices] if dense_step_idx else [""] * len(samples)
+    return samples, headings, actual_interval, float(total_m), sample_dists, sample_texts
 
 
 def main() -> int:
@@ -233,16 +257,15 @@ def main() -> int:
         print(f"[fail] {exc}")
         return EXIT_DIRECTIONS_FAILURE
 
-    samples, headings, actual_interval, total_m = build_samples(route, interval_m, args.max_frames)
+    samples, headings, actual_interval, total_m, sample_dists, sample_texts = build_samples(
+        route, interval_m, args.max_frames
+    )
     print(f"Mode: {args.mode} | total distance: {total_m:.0f} m | interval: {actual_interval:.1f} m | samples: {len(samples)}")
 
     # Free metadata precheck: coverage + dedup against the previous kept point only.
     records: list[dict] = []
     prev_kept_pano: str | None = None
-    dist_cum = 0.0
     for i, (pt, heading) in enumerate(zip(samples, headings)):
-        if i > 0:
-            dist_cum = i * actual_interval  # approximate; exact per-sample distance not needed for reporting
         try:
             meta = streetview_metadata(session, pt, args.radius, args.source, key, args.request_timeout)
         except requests.RequestException as exc:
@@ -261,7 +284,8 @@ def main() -> int:
             "lat": pt.lat,
             "lng": pt.lng,
             "heading": heading,
-            "distance_m": round(dist_cum, 1),
+            "distance_m": round(sample_dists[i], 1),
+            "street_text": sample_texts[i],
         }
 
         if status != "OK":

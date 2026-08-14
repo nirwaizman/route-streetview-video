@@ -41,7 +41,7 @@ def decode_polyline(encoded: str) -> list[Point]:
     return points
 
 
-def dense_points_from_legs(legs: list[dict]) -> list[Point]:
+def dense_points_from_legs(legs: list[dict]) -> tuple[list[Point], list[int]]:
     """Concatenate per-step polylines across all legs into one dense path.
 
     Uses legs[].steps[].polyline rather than the route's overview_polyline,
@@ -49,15 +49,24 @@ def dense_points_from_legs(legs: list[dict]) -> list[Point]:
     step's polyline starts exactly where the previous step's ends (guaranteed
     by the Directions API), so the first point of every step after the very
     first is dropped to avoid a duplicate vertex at every turn.
+
+    Returns (points, step_index_per_point): step_index_per_point[i] is the
+    step (flattened across all legs, 0-based) that produced dense point i —
+    lets callers map a point back to that step's turn-by-turn instruction.
     """
     dense: list[Point] = []
+    step_indices: list[int] = []
     first = True
+    step_num = 0
     for leg in legs:
         for step in leg["steps"]:
             pts = decode_polyline(step["polyline"]["points"])
-            dense.extend(pts if first else pts[1:])
+            kept = pts if first else pts[1:]
+            dense.extend(kept)
+            step_indices.extend([step_num] * len(kept))
             first = False
-    return dense
+            step_num += 1
+    return dense, step_indices
 
 
 def haversine_m(p1: Point, p2: Point) -> float:
@@ -92,8 +101,8 @@ def cumulative_distances_m(points: list[Point]) -> list[float]:
     return cum
 
 
-def resample_at_interval(points: list[Point], interval_m: float) -> list[Point]:
-    """Resample a dense path at a fixed distance interval.
+def _resample_core(points: list[Point], interval_m: float) -> tuple[list[Point], list[int]]:
+    """Shared implementation behind resample_at_interval / resample_with_segments.
 
     Walks target distances k*interval_m along the cumulative-distance curve,
     linearly interpolating within the bracketing segment. Linear interpolation
@@ -101,18 +110,22 @@ def resample_at_interval(points: list[Point], interval_m: float) -> list[Point]:
     intermediate vertices where the road is effectively straight. The true
     final point is always appended even if it doesn't land on an interval
     boundary, so the route always ends exactly at the destination.
+
+    Also returns, per sample, the index into `points` of the segment
+    (points[seg], points[seg+1]) it was interpolated from.
     """
     if not points:
-        return []
+        return [], []
     if len(points) == 1:
-        return [points[0]]
+        return [points[0]], [0]
 
     cum = cumulative_distances_m(points)
     total = cum[-1]
     if total <= 0:
-        return [points[0]]
+        return [points[0]], [0]
 
     samples: list[Point] = []
+    seg_indices: list[int] = []
     seg = 0
     target = 0.0
     while target < total:
@@ -121,10 +134,24 @@ def resample_at_interval(points: list[Point], interval_m: float) -> list[Point]:
         span = cum[seg + 1] - cum[seg]
         t = 0.0 if span <= 0 else (target - cum[seg]) / span
         samples.append(_interpolate(points[seg], points[seg + 1], t))
+        seg_indices.append(seg)
         target += interval_m
 
     samples.append(points[-1])
-    return samples
+    seg_indices.append(len(points) - 2)
+    return samples, seg_indices
+
+
+def resample_at_interval(points: list[Point], interval_m: float) -> list[Point]:
+    """Resample a dense path at a fixed distance interval. See _resample_core."""
+    return _resample_core(points, interval_m)[0]
+
+
+def resample_with_segments(points: list[Point], interval_m: float) -> tuple[list[Point], list[int]]:
+    """Like resample_at_interval, but also returns the source segment index per
+    sample — lets callers map a resampled sample back to per-dense-point
+    metadata (e.g. dense_points_from_legs' step indices)."""
+    return _resample_core(points, interval_m)
 
 
 def headings_for_samples(samples: list[Point]) -> list[float]:

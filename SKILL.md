@@ -8,7 +8,9 @@ description: "Generate an MP4 'Street View hyperlapse' video that simulates trav
 Builds an MP4 that simulates traveling a route by stitching Google Street
 View Static API images sampled along the path, with a forward-facing camera
 heading and ffmpeg crossfades between frames — no live video capture. Same
-idea as the old Teehan+Lax "Street View Hyperlapse" tool.
+idea as the old Teehan+Lax "Street View Hyperlapse" tool. Each frame also
+gets a distance-progress readout and the current turn-by-turn street name
+burned in (see Step 6).
 
 Scripts live in `scripts/` next to this file, under
 `~/.claude/skills/route-streetview-video/`. Always invoke them with the
@@ -30,10 +32,12 @@ if [ -n "$GOOGLE_MAPS_API_KEY" ]; then echo "set"; else echo "not set"; fi
 
 If it's not set: tell the user to create a Google Cloud API key with
 **Directions API**, **Geocoding API**, and **Street View Static API**
-enabled, and a **billing account linked** to the project (Street View Static
-API is not free, though it's cheap — a single route typically costs well
-under the ~$200/month free credit). They export it themselves, e.g. add to
-`~/.zshrc`:
+enabled, and a **billing account linked** to the project. Google gives each
+billing account a free monthly allowance per API (several thousand calls) —
+a single route (tens to low hundreds of frames) stays well within it, so in
+practice this typically costs **$0**; confirmed empirically by checking the
+Cloud Billing report after a real run and seeing no Maps line item at all.
+They export the key themselves, e.g. add to `~/.zshrc`:
 
 ```bash
 export GOOGLE_MAPS_API_KEY="their-key-here"
@@ -107,9 +111,16 @@ see stderr).
 python3 "$SKILL_DIR/scripts/assemble_video.py" --run-dir "<output-dir>"
 ```
 
+By default this burns a distance-progress readout ("650 m / 1,612 m (40%)")
+and the current Directions API step's street name into the bottom-left/
+top-left corners of each frame with Pillow — not ffmpeg's `drawtext` filter,
+since that needs a freetype-enabled ffmpeg build that isn't guaranteed to be
+installed (this machine's homebrew ffmpeg doesn't have it). Pass
+`--no-overlay` for the plain hyperlapse without captions.
+
 Mention this can be re-run cheaply with different `--hold-s`,
-`--transition-s`, `--transition`, or `--fps` to change pacing/style, without
-re-fetching any images.
+`--transition-s`, `--transition`, `--fps`, or `--no-overlay` to change
+pacing/style, without re-fetching any images.
 
 ## Step 7 — Hand off
 
