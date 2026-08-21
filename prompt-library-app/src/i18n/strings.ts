@@ -38,6 +38,38 @@ export const UI = {
     he: 'הפעל מחדש את האפליקציה כדי להחיל את כיוון הכתיבה',
     en: 'Restart the app to apply the new text direction',
   },
+
+  // Plan builder
+  tabBuild: { he: 'בנה לי', en: 'Build' },
+  buildTitle: { he: 'מה בא לך לבנות?', en: 'What do you want to build?' },
+  buildIntro: {
+    he: 'תאר במילים שלך מה אתה רוצה לעשות, ואבנה לך סדרת פרומפטים מסודרת — שלב אחרי שלב עד שזה מוכן — עם המלצה איזה AI הכי מתאים לכל שלב.',
+    en: 'Describe in your own words what you want to do, and I will build you an ordered series of prompts — step by step until it is ready — with the best AI for each step.',
+  },
+  buildPlaceholder: {
+    he: 'למשל: אפליקציה לניהול כושר וארוחות',
+    en: 'For example: an app for tracking workouts and meals',
+  },
+  buildAction: { he: 'בנה לי תוכנית', en: 'Build my plan' },
+  buildExamples: { he: 'או בחר דוגמה:', en: 'Or pick an example:' },
+  buildTooShort: {
+    he: 'כתוב עוד קצת כדי שאבין מה אתה רוצה לבנות',
+    en: 'Write a bit more so I can tell what you want to build',
+  },
+  planTitle: { he: 'תוכנית הפרומפטים שלך', en: 'Your prompt plan' },
+  planSteps: { he: 'שלבים', en: 'steps' },
+  planStep: { he: 'שלב', en: 'Step' },
+  planDone: { he: 'הושלם', en: 'Done' },
+  planProgress: { he: 'הושלמו', en: 'completed' },
+  planCopyAll: { he: 'העתק את כל התוכנית', en: 'Copy the whole plan' },
+  planTypeLabel: { he: 'זיהיתי פרויקט מסוג', en: 'Detected project type' },
+  planHint: {
+    he: 'הפעל כל פרומפט בכלי המומלץ לפי הסדר. התוצאה של שלב אחד מזינה את הבא.',
+    en: 'Run each prompt in its recommended tool, in order. Each step feeds the next.',
+  },
+  planEmpty: { he: 'לא נמצאה תוכנית', en: 'No plan found' },
+  showPrompt: { he: 'הצג פרומפט', en: 'Show prompt' },
+  hidePrompt: { he: 'הסתר', en: 'Hide' },
 } as const;
 
 export type UIKey = keyof typeof UI;

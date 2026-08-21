@@ -34,6 +34,13 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="build"
+        options={{
+          title: t('tabBuild'),
+          tabBarIcon: ({ color }) => <TabIcon emoji="✨" color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="search"
         options={{
           title: t('tabSearch'),
