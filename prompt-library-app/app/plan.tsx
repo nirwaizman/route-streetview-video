@@ -1,34 +1,94 @@
 import * as Clipboard from 'expo-clipboard';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { AI_MODELS } from '../src/data/models';
 import { useLocale } from '../src/i18n/LocaleProvider';
-import { buildPlan, PlanStep, planToText, topModel } from '../src/lib/planner';
+import { FallbackReason, isPlanApiConfigured, requestPlan, SourcedPlan } from '../src/lib/planApi';
+import { PlanStep, planToText, topModel } from '../src/lib/planner';
 import { theme } from '../src/theme';
+import { UIKey } from '../src/i18n/strings';
+
+const FALLBACK_MESSAGE: Record<Exclude<FallbackReason, 'not_configured'>, UIKey> = {
+  rate_limited: 'planFallbackRateLimited',
+  unreachable: 'planFallbackUnreachable',
+  refused: 'planFallbackRefused',
+};
 
 export default function PlanScreen() {
   const { goal } = useLocalSearchParams<{ goal: string }>();
   const { t, isRTL, locale } = useLocale();
+  const [plan, setPlan] = useState<SourcedPlan | null>(null);
+  const [loading, setLoading] = useState(true);
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [copiedAll, setCopiedAll] = useState(false);
 
-  const plan = useMemo(
-    () => (goal ? buildPlan(goal, locale) : null),
-    [goal, locale]
-  );
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+
+  useEffect(() => {
+    let active = true;
+    // Guard against a slow request resolving after the goal or locale changed.
+    (async () => {
+      if (!goal) {
+        if (active) setLoading(false);
+        return;
+      }
+      setLoading(true);
+      const result = await requestPlan(goal, locale);
+      if (!active) return;
+      setPlan(result);
+      setDone({});
+      setOpen({});
+      setLoading(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [goal, locale, attempt]);
+
+  if (loading) {
+    return (
+      <>
+        <Stack.Screen options={{ title: t('planTitle') }} />
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color={theme.colors.accentSoft} />
+          <Text style={[styles.loadingText, isRTL && styles.rtlText]}>
+            {isPlanApiConfigured() ? t('planLoading') : t('planTitle')}
+          </Text>
+          {isPlanApiConfigured() ? (
+            <Text style={[styles.loadingHint, isRTL && styles.rtlText]}>
+              {t('planLoadingHint')}
+            </Text>
+          ) : null}
+        </View>
+      </>
+    );
+  }
 
   if (!plan) {
     return (
-      <View style={styles.missing}>
+      <View style={styles.centered}>
         <Text style={styles.missingText}>{t('planEmpty')}</Text>
       </View>
     );
   }
 
   const completed = plan.steps.filter((s) => done[s.id]).length;
+  const fallbackNote =
+    plan.source === 'offline' && plan.fallbackReason && plan.fallbackReason !== 'not_configured'
+      ? t(FALLBACK_MESSAGE[plan.fallbackReason])
+      : null;
 
   const copyAll = async () => {
     await Clipboard.setStringAsync(planToText(plan, locale));
@@ -41,6 +101,17 @@ export default function PlanScreen() {
       <Stack.Screen options={{ title: t('planTitle') }} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={StyleSheet.flatten([styles.summary, { borderColor: plan.color }])}>
+          <View style={[styles.sourceRow, isRTL && styles.rowRTL]}>
+            <View
+              style={StyleSheet.flatten([
+                styles.sourceBadge,
+                plan.source === 'ai' && { borderColor: plan.color },
+              ])}>
+              <Text style={styles.sourceText}>
+                {plan.source === 'ai' ? t('planSourceAI') : t('planSourceOffline')}
+              </Text>
+            </View>
+          </View>
           <Text style={[styles.goal, isRTL && styles.rtlText]}>{plan.goal}</Text>
           <Text style={[styles.typeLine, isRTL && styles.rtlText]}>
             {t('planTypeLabel')}: {plan.emoji} {plan.typeTitle} · {plan.steps.length} {t('planSteps')}
@@ -60,6 +131,15 @@ export default function PlanScreen() {
             {completed}/{plan.steps.length} {t('planProgress')}
           </Text>
         </View>
+
+        {fallbackNote ? (
+          <View style={[styles.noticeRow, isRTL && styles.rowRTL]}>
+            <Text style={[styles.notice, isRTL && styles.rtlText]}>{fallbackNote}</Text>
+            <Pressable onPress={retry} hitSlop={8}>
+              <Text style={styles.retryText}>{t('planRetry')}</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         <Text style={[styles.hint, isRTL && styles.rtlText]}>💡 {t('planHint')}</Text>
 
@@ -159,8 +239,46 @@ function StepCard({
 
 const styles = StyleSheet.create({
   content: { padding: theme.spacing(4), paddingBottom: theme.spacing(10) },
-  missing: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: theme.spacing(8),
+    gap: theme.spacing(3),
+  },
   missingText: { color: theme.colors.textMuted, fontSize: theme.font.md },
+  loadingText: {
+    color: theme.colors.text,
+    fontSize: theme.font.md,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  loadingHint: {
+    color: theme.colors.textMuted,
+    fontSize: theme.font.xs,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  sourceRow: { flexDirection: 'row' },
+  sourceBadge: {
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.pill,
+    paddingVertical: theme.spacing(1),
+    paddingHorizontal: theme.spacing(2.5),
+  },
+  sourceText: { color: theme.colors.textMuted, fontSize: theme.font.xs, fontWeight: '600' },
+  noticeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(3),
+    marginTop: theme.spacing(3),
+    padding: theme.spacing(3),
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surfaceAlt,
+  },
+  notice: { flex: 1, color: theme.colors.textMuted, fontSize: theme.font.xs, lineHeight: 17 },
+  retryText: { color: theme.colors.accentSoft, fontSize: theme.font.xs, fontWeight: '700' },
   rtlText: { textAlign: 'right', writingDirection: 'rtl' },
   rowRTL: { flexDirection: 'row-reverse' },
 

@@ -70,6 +70,31 @@ export const UI = {
   planEmpty: { he: 'לא נמצאה תוכנית', en: 'No plan found' },
   showPrompt: { he: 'הצג פרומפט', en: 'Show prompt' },
   hidePrompt: { he: 'הסתר', en: 'Hide' },
+
+  // Plan source
+  planLoading: {
+    he: 'בונה לך תוכנית מותאמת אישית…',
+    en: 'Building your personalized plan…',
+  },
+  planLoadingHint: {
+    he: 'זה לוקח כמה עשרות שניות — התוכנית נכתבת במיוחד עבור מה שתיארת',
+    en: 'This takes a few dozen seconds — the plan is written specifically for what you described',
+  },
+  planSourceAI: { he: '✨ נכתב עבורך', en: '✨ Written for you' },
+  planSourceOffline: { he: '📋 תוכנית מובנית', en: '📋 Built-in plan' },
+  planFallbackRateLimited: {
+    he: 'הגעת למכסת התוכניות המותאמות לשעה זו — הנה התוכנית המובנית בינתיים.',
+    en: 'You have hit the hourly limit for custom plans — here is the built-in one meanwhile.',
+  },
+  planFallbackUnreachable: {
+    he: 'לא הצלחתי להתחבר לשירות התוכניות, אז הרכבתי לך תוכנית מובנית.',
+    en: 'Could not reach the plan service, so here is a built-in plan instead.',
+  },
+  planFallbackRefused: {
+    he: 'לא הצלחתי לבנות תוכנית מותאמת למטרה הזו — הנה תוכנית כללית.',
+    en: 'Could not build a custom plan for this goal — here is a general one.',
+  },
+  planRetry: { he: 'נסה שוב', en: 'Try again' },
 } as const;
 
 export type UIKey = keyof typeof UI;
