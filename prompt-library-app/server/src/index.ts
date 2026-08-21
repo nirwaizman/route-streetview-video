@@ -1,3 +1,6 @@
+// Must run before anything reads process.env — Node does not load .env itself.
+import 'dotenv/config';
+
 import Anthropic from '@anthropic-ai/sdk';
 import cors from 'cors';
 import express from 'express';
