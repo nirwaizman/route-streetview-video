@@ -27,7 +27,8 @@ export default function HomeScreen() {
       <View style={styles.grid}>
         {CATEGORIES.map((category) => (
           <Link key={category.id} href={`/category/${category.id}`} asChild>
-            <Pressable style={[styles.categoryCard, { borderColor: category.color }]}>
+            <Pressable
+              style={StyleSheet.flatten([styles.categoryCard, { borderColor: category.color }])}>
               <Text style={styles.categoryEmoji}>{category.emoji}</Text>
               <Text style={[styles.categoryTitle, isRTL && styles.rtlText]} numberOfLines={2}>
                 {L(category.title)}
