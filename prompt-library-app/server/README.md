@@ -76,7 +76,7 @@ Returns the configured model and effort level.
 |---|---|---|
 | `ANTHROPIC_API_KEY` | — | Required; the process exits without it |
 | `PORT` | `8787` | |
-| `PLAN_EFFORT` | `medium` | `low`–`max`. Higher gives better plans, slower and pricier |
+| `PLAN_EFFORT` | `low` | `low`–`max`. Higher gives richer plans, slower and pricier — `medium` measured at ~140s per plan, which is a long spinner on a phone |
 | `RATE_LIMIT_MAX` | `10` | Requests per client per window |
 | `RATE_LIMIT_WINDOW_MS` | `3600000` | One hour |
 | `ALLOWED_ORIGIN` | any | Comma-separated; only needed if a browser calls it |

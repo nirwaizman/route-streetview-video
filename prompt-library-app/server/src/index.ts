@@ -11,7 +11,9 @@ import { RateLimiter } from './rateLimit.js';
 const PORT = Number(process.env.PORT ?? 8787);
 const MAX_GOAL_LENGTH = 300;
 const MIN_GOAL_LENGTH = 6;
-const EFFORT = (process.env.PLAN_EFFORT ?? 'medium') as
+// 'low' keeps a plan under about a minute, which is as long as anyone will
+// watch a spinner. Raise it for richer plans if you can afford the wait.
+const EFFORT = (process.env.PLAN_EFFORT ?? 'low') as
   | 'low'
   | 'medium'
   | 'high'

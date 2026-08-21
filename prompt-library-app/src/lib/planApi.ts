@@ -8,7 +8,10 @@ import { buildPlan, Plan, PlanStep } from './planner';
  */
 const API_URL = process.env.EXPO_PUBLIC_PLAN_API_URL;
 
-const REQUEST_TIMEOUT_MS = 90_000;
+// A full plan is a single large generation; measured at ~140s on the server's
+// default effort. Cut this too fine and a working request gets thrown away in
+// favour of the offline plan.
+const REQUEST_TIMEOUT_MS = 240_000;
 
 export type PlanSource = 'ai' | 'offline';
 
