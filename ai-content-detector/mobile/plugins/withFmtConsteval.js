@@ -2,19 +2,24 @@ const { withDangerousMod } = require('expo/config-plugins');
 const fs = require('fs');
 const path = require('path');
 
-// react-native pins fmt 11.0.2, whose FMT_STRING compile-time checks rely on
-// consteval. clang from Xcode 16.3+ rejects those calls as non-constant
-// expressions, so the pod fails to build. Defining the macro empty turns the
-// checks back into ordinary runtime formatting and the pod compiles.
-// This lives in a plugin rather than the Podfile itself because
-// `expo prebuild` regenerates the Podfile on every run.
+// react-native pins fmt 11.0.2, which guards its compile-time format-string
+// checks behind FMT_USE_CONSTEVAL. clang from Xcode 16.3+ rejects the
+// resulting consteval calls in format-inl.h as non-constant expressions, so
+// the fmt pod fails and xcodebuild exits 65 before the app is linked.
+//
+// Neither FMT_CONSTEVAL nor FMT_USE_CONSTEVAL can be set from the build
+// settings: base.h defines both unconditionally, so a -D flag is overridden.
+// The one lever that survives is the C++ standard — base.h turns consteval off
+// when FMT_CPLUSPLUS (i.e. __cplusplus) is below 201709L. fmt supports C++11
+// and up, and format.cc is the only translation unit that pulls in
+// format-inl.h, so building just this pod as C++17 is contained.
+//
+// Lives in a plugin because prebuild regenerates the Podfile on every run.
 const SNIPPET = `
     installer.pods_project.targets.each do |target|
       if target.name == 'fmt'
         target.build_configurations.each do |config|
-          defs = config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] || ['$(inherited)']
-          defs = [defs] if defs.is_a?(String)
-          config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] = defs + ['FMT_CONSTEVAL=']
+          config.build_settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'c++17'
         end
       end
     end
@@ -27,7 +32,7 @@ module.exports = function withFmtConsteval(config) {
       const podfile = path.join(cfg.modRequest.platformProjectRoot, 'Podfile');
       const contents = fs.readFileSync(podfile, 'utf8');
 
-      if (contents.includes('FMT_CONSTEVAL=')) return cfg;
+      if (contents.includes("target.name == 'fmt'")) return cfg;
 
       // Append inside the existing post_install block; a second top-level
       // post_install would silently replace Expo's own.
