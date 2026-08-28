@@ -32,7 +32,8 @@
           "androidIntentFilters": ["text/*", "image/*"]
         }
       ],
-      ["expo-image-picker", { "photosPermission": "כדי לנתח תמונות שאתם בוחרים." }]
+      ["expo-image-picker", { "photosPermission": "כדי לנתח תמונות שאתם בוחרים." }],
+      "./plugins/withFmtConsteval"
     ],
     "extra": {
       "defaultApiBaseUrl": "https://truthlens.example.com"
