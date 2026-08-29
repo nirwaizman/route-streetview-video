@@ -29,7 +29,8 @@ export class ApiError extends Error {
   }
 }
 
-const TIMEOUT_MS = 25_000;
+/** A verification turn runs several live web searches; 25s was not enough for a real one. */
+const TIMEOUT_MS = 90_000;
 const MAX_ATTEMPTS = 3;
 
 function isNumber(n: unknown): n is number {

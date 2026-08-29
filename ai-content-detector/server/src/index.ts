@@ -47,8 +47,11 @@ app.post('/v1/analyze', rateLimiter(config.rateLimitPerMinute), async (req, res)
     return;
   }
 
+  const startedAt = Date.now();
   try {
+    console.log('[analyze] start');
     const report = await analyzeWithClaude(client, body);
+    console.log('[analyze] done in ' + Math.round((Date.now() - startedAt) / 1000) + 's');
     cache.set(key, report);
     res.setHeader('X-Cache', 'MISS');
     res.json(report);
