@@ -110,7 +110,7 @@ function coerceReport(raw: unknown): CredibilityReport {
     aiLikelihood: Math.round(num(r.aiLikelihood, 30, 100)),
     truthScore: Math.round(num(r.truthScore, 50, 100)),
     confidence: num(r.confidence, 0.5, 1),
-    summary: typeof r.summary === 'string' ? r.summary : '',
+    summary: typeof r.summary === 'string' ? r.summary.slice(0, 600) : '',
     claims: claims
       .filter((c): c is Record<string, unknown> => typeof c === 'object' && c !== null)
       .map((c) => ({
@@ -126,9 +126,11 @@ function coerceReport(raw: unknown): CredibilityReport {
               .filter((s): s is Record<string, unknown> => typeof s === 'object' && s !== null)
               .map((s) => ({ title: String(s.title ?? ''), url: String(s.url ?? '') }))
               .filter((s) => /^https?:\/\//.test(s.url))
+              .slice(0, 4)
           : [],
       }))
-      .filter((c) => c.claim.length > 0),
+      .filter((c) => c.claim.length > 0)
+      .slice(0, 6),
     signals: signals
       .filter((s): s is Record<string, unknown> => typeof s === 'object' && s !== null)
       .map((s) => ({
@@ -136,12 +138,16 @@ function coerceReport(raw: unknown): CredibilityReport {
         axis: (['ai', 'truth', 'both'] as const).includes(s.axis as never)
           ? (s.axis as 'ai' | 'truth' | 'both')
           : 'both',
-        impact: typeof s.impact === 'number' && Number.isFinite(s.impact) ? s.impact : 0,
+        impact:
+          typeof s.impact === 'number' && Number.isFinite(s.impact)
+            ? Math.min(100, Math.max(-100, s.impact))
+            : 0,
         weight: typeof s.weight === 'number' && Number.isFinite(s.weight) ? Math.min(1, Math.max(0, s.weight)) : 0.4,
         label: String(s.label ?? ''),
         evidence: typeof s.evidence === 'string' ? s.evidence : undefined,
       }))
-      .filter((s) => s.label.length > 0),
+      .filter((s) => s.label.length > 0)
+      .slice(0, 8),
   };
 }
 

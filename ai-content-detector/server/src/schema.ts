@@ -19,7 +19,12 @@ export const analyzeRequestSchema = z
 
 export type AnalyzeRequest = z.infer<typeof analyzeRequestSchema>;
 
-/** JSON Schema handed to the model via output_config.format. */
+/**
+ * JSON Schema handed to the model via output_config.format.
+ * Structured outputs reject constraint keywords (minimum/maximum, maxLength,
+ * maxItems, ...) — bounds live in descriptions and are enforced when the
+ * response is parsed in claude.ts.
+ */
 export const ANALYSIS_JSON_SCHEMA = {
   type: 'json_schema' as const,
   name: 'content_credibility_report',
@@ -28,13 +33,13 @@ export const ANALYSIS_JSON_SCHEMA = {
     additionalProperties: false,
     required: ['aiLikelihood', 'truthScore', 'confidence', 'summary', 'claims', 'signals'],
     properties: {
-      aiLikelihood: { type: 'integer', minimum: 0, maximum: 100 },
-      truthScore: { type: 'integer', minimum: 0, maximum: 100 },
-      confidence: { type: 'number', minimum: 0, maximum: 1 },
-      summary: { type: 'string', maxLength: 600 },
+      aiLikelihood: { type: 'integer', description: 'Integer between 0 and 100' },
+      truthScore: { type: 'integer', description: 'Integer between 0 and 100' },
+      confidence: { type: 'number', description: 'Number between 0 and 1' },
+      summary: { type: 'string', description: 'At most ~600 characters' },
       claims: {
         type: 'array',
-        maxItems: 6,
+        description: 'At most 6 claims',
         items: {
           type: 'object',
           additionalProperties: false,
@@ -45,7 +50,7 @@ export const ANALYSIS_JSON_SCHEMA = {
             explanation: { type: 'string' },
             sources: {
               type: 'array',
-              maxItems: 4,
+              description: 'At most 4 sources, only ones that appeared in search results',
               items: {
                 type: 'object',
                 additionalProperties: false,
@@ -58,7 +63,7 @@ export const ANALYSIS_JSON_SCHEMA = {
       },
       signals: {
         type: 'array',
-        maxItems: 8,
+        description: 'At most 8 signals',
         items: {
           type: 'object',
           additionalProperties: false,
@@ -66,8 +71,8 @@ export const ANALYSIS_JSON_SCHEMA = {
           properties: {
             id: { type: 'string' },
             axis: { enum: ['ai', 'truth', 'both'] },
-            impact: { type: 'number', minimum: -100, maximum: 100 },
-            weight: { type: 'number', minimum: 0, maximum: 1 },
+            impact: { type: 'number', description: 'Number between -100 and 100' },
+            weight: { type: 'number', description: 'Number between 0 and 1' },
             label: { type: 'string' },
             evidence: { type: 'string' },
           },
