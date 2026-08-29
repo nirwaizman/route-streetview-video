@@ -2,26 +2,25 @@ const { withDangerousMod } = require('expo/config-plugins');
 const fs = require('fs');
 const path = require('path');
 
-// react-native pins fmt 11.0.2, which guards its compile-time format-string
-// checks behind FMT_USE_CONSTEVAL. clang from Xcode 16.3+ rejects the
-// resulting consteval calls in format-inl.h as non-constant expressions, so
-// the fmt pod fails and xcodebuild exits 65 before the app is linked.
+// react-native pins fmt 11.0.2, whose consteval-based format-string checks
+// fail to compile under clang from recent Xcode, killing the fmt pod build.
 //
-// Neither FMT_CONSTEVAL nor FMT_USE_CONSTEVAL can be set from the build
-// settings: base.h defines both unconditionally, so a -D flag is overridden.
-// The one lever that survives is the C++ standard — base.h turns consteval off
-// when FMT_CPLUSPLUS (i.e. __cplusplus) is below 201709L. fmt supports C++11
-// and up, and format.cc is the only translation unit that pulls in
-// format-inl.h, so building just this pod as C++17 is contained.
+// Three softer levers all proved dead ends on a real machine:
+//  - -DFMT_CONSTEVAL= / -DFMT_USE_CONSTEVAL=0: base.h defines both
+//    unconditionally, so compiler flags are overridden.
+//  - CLANG_CXX_LANGUAGE_STANDARD=c++17 on the fmt target: still failed;
+//    react_native_post_install runs after our hook and the fmt podspec sets
+//    its own standard, so the setting does not stick.
 //
-// Lives in a plugin because prebuild regenerates the Podfile on every run.
+// So patch base.h itself right after CocoaPods checks the source out:
+// flip every `#  define FMT_USE_CONSTEVAL 1` to 0, which makes FMT_CONSTEVAL
+// expand to nothing inside the header. Nothing can override file contents.
 const SNIPPET = `
-    installer.pods_project.targets.each do |target|
-      if target.name == 'fmt'
-        target.build_configurations.each do |config|
-          config.build_settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'c++17'
-        end
-      end
+    fmt_base = File.join(installer.sandbox.root, 'fmt', 'include', 'fmt', 'base.h')
+    if File.exist?(fmt_base)
+      fmt_src = File.read(fmt_base)
+      fmt_patched = fmt_src.gsub('#  define FMT_USE_CONSTEVAL 1', '#  define FMT_USE_CONSTEVAL 0')
+      File.write(fmt_base, fmt_patched) if fmt_patched != fmt_src
     end
 `;
 
@@ -32,7 +31,7 @@ module.exports = function withFmtConsteval(config) {
       const podfile = path.join(cfg.modRequest.platformProjectRoot, 'Podfile');
       const contents = fs.readFileSync(podfile, 'utf8');
 
-      if (contents.includes("target.name == 'fmt'")) return cfg;
+      if (contents.includes('FMT_USE_CONSTEVAL')) return cfg;
 
       // Append inside the existing post_install block; a second top-level
       // post_install would silently replace Expo's own.
