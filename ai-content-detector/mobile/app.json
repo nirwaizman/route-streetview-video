@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "TruthLens",
+    "slug": "truthlens",
+    "version": "1.0.0",
+    "scheme": "truthlens",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "com.truthlens.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "כדי לנתח תמונות מהרשתות החברתיות שאתם בוחרים.",
+        "CFBundleAllowMixedLocalizations": true
+      }
+    },
+    "android": {
+      "package": "com.truthlens.app",
+      "adaptiveIcon": { "backgroundColor": "#0B1120" },
+      "permissions": ["INTERNET", "READ_MEDIA_IMAGES"]
+    },
+    "plugins": [
+      [
+        "expo-share-intent",
+        {
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsText": true,
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsImageWithMaxCount": 1
+          },
+          "androidIntentFilters": ["text/*", "image/*"]
+        }
+      ],
+      ["expo-image-picker", { "photosPermission": "כדי לנתח תמונות שאתם בוחרים." }],
+      "./plugins/withFmtConsteval"
+    ],
+    "extra": {
+      "defaultApiBaseUrl": "https://truthlens.example.com"
+    }
+  }
+}
