@@ -27,9 +27,9 @@ export type AnalyzeRequest = z.infer<typeof analyzeRequestSchema>;
  */
 export const ANALYSIS_JSON_SCHEMA = {
   type: 'json_schema' as const,
-  name: 'content_credibility_report',
   schema: {
     type: 'object',
+    description: 'Content credibility report',
     additionalProperties: false,
     required: ['aiLikelihood', 'truthScore', 'confidence', 'summary', 'claims', 'signals'],
     properties: {
